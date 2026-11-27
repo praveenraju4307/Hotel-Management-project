@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+.font-royal {
+  font-family: 'Cinzel', serif;
+}
+
+.font-heritage {
+  font-family: 'Rozha One', serif;
+}
+
+/* Custom Indian Traditional Mandala & Royal patterns */
+.bg-mandala {
+  background-color: #faf6f0;
+  background-image: radial-gradient(#d97706 0.75px, transparent 0.75px), radial-gradient(#d97706 0.75px, #faf6f0 0.75px);
+  background-size: 30px 30px;
+  background-position: 0 0, 15px 15px;
+}
+
+.bg-royal-gradient {
+  background: linear-gradient(135deg, #450a0a 0%, #78350f 50%, #991b1b 100%);
+}
+
+.gold-gradient-text {
+  background: linear-gradient(to right, #d97706, #f59e0b, #d97706);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gold-border {
+  border-image: linear-gradient(to right, #b45309, #fbbf24, #b45309) 1;
+}
+
+/* Pulsing alert animation for kitchen orders */
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+
+.animate-pulse-ring {
+  animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Print optimizations for table standees and receipts */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #1c1917 !important;
+  }
+}

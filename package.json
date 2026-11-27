@@ -1,0 +1,17 @@
+{
+  "name": "hotel-management-project",
+  "version": "1.0.0",
+  "description": "Smart Hotel Management, Dining Order Basket, Table Reservation & Room Booking System",
+  "scripts": {
+    "install-all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "start": "node backend/server.js",
+    "backend": "node backend/server.js",
+    "server": "node backend/server.js",
+    "frontend": "npm --prefix frontend run dev",
+    "client": "npm --prefix frontend run dev",
+    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"yellow,cyan\" \"node backend/server.js\" \"npm --prefix frontend run dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
