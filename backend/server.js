@@ -1,6 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const db = require('./database');
+const { inferSensoryVector, analyzeAndOptimizeBasket } = require('./ai/sensoryOptimizer');
+const { recommendChefForDish, checkJainAndAllergenConflicts } = require('./ai/chefBandit');
+const { scheduleKdsOrders, predictOrderEta } = require('./ai/kdsScheduler');
+const { analyzeReviewsAndCalibration } = require('./ai/reviewAnalyzer');
+const { smartMenuSearch, recommendBestTable, getStayConciergeBundles } = require('./ai/conciergeAi');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -71,11 +76,20 @@ app.post('/api/menu', (req, res) => {
       'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80' : 
       'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=600&q=80';
 
+    const sensoryProfile = JSON.stringify(
+      inferSensoryVector({
+        name,
+        category,
+        description: description || '',
+        spice_default: spice_default || 'Medium',
+      })
+    );
+
     const insert = db.prepare(`
       INSERT INTO menu_items (
         name, category, price, description, is_veg, is_jain_possible,
-        recommended_chef_id, rating, prep_time, spice_default, image_url
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        recommended_chef_id, rating, prep_time, spice_default, image_url, sensory_profile
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const result = insert.run(
@@ -89,7 +103,8 @@ app.post('/api/menu', (req, res) => {
       rating ? Number(rating) : 4.8,
       prep_time ? Number(prep_time) : 15,
       spice_default || 'Medium',
-      image_url || defaultImg
+      image_url || defaultImg,
+      sensoryProfile
     );
 
     const created = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(result.lastInsertRowid);
@@ -542,7 +557,7 @@ app.get('/api/rooms/service', (req, res) => {
 // --- ORDERS & KITCHEN DISPLAY SYSTEM ---
 app.post('/api/orders', (req, res) => {
   try {
-    const { table_number, customer_name, customer_phone, items, subtotal, tax_amount, grand_total, payment_method } = req.body;
+    const { table_number, customer_name, customer_phone, items, serving_agent, subtotal, tax_amount, grand_total, payment_method } = req.body;
 
     if (!table_number || !items || !items.length) {
       return res.status(400).json({ error: 'Order must have a table number and items' });
@@ -551,8 +566,8 @@ app.post('/api/orders', (req, res) => {
     const order_number = 'ORD-' + Math.floor(1000 + Math.random() * 9000);
 
     const insertOrder = db.prepare(`
-      INSERT INTO orders (order_number, table_number, customer_name, customer_phone, status, serving_agent, subtotal, tax_amount, grand_total, payment_method, payment_status)
-      VALUES (?, ?, ?, ?, 'Received', 'Smart Delivery Robot 🤖', ?, ?, ?, ?, 'Pending')
+      INSERT INTO orders (order_number, table_number, customer_name, customer_phone, status, serving_agent, subtotal, tax_amount, grand_total, payment_method, payment_status, received_at)
+      VALUES (?, ?, ?, ?, 'Received', ?, ?, ?, ?, ?, 'Pending', CURRENT_TIMESTAMP)
     `);
 
     const result = insertOrder.run(
@@ -560,6 +575,7 @@ app.post('/api/orders', (req, res) => {
       table_number,
       customer_name || 'Guest at ' + table_number,
       customer_phone || '',
+      serving_agent || 'Smart Delivery Robot 🤖',
       subtotal || 0,
       tax_amount || 0,
       grand_total || 0,
@@ -628,7 +644,8 @@ app.get('/api/orders/:id', (req, res) => {
       return res.status(400).json({ error: 'Order not found' });
     }
     const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-    res.json({ ...order, items });
+    const eta = predictOrderEta(db, { ...order, items });
+    res.json({ ...order, items, eta });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -644,6 +661,11 @@ app.patch('/api/orders/:id/status', (req, res) => {
       query += ', serving_agent = ?';
       params.push(serving_agent);
     }
+
+    if (status === 'Cooking') query += ', cooking_at = COALESCE(cooking_at, CURRENT_TIMESTAMP)';
+    else if (status === 'Ready') query += ', ready_at = COALESCE(ready_at, CURRENT_TIMESTAMP)';
+    else if (status === 'Serving') query += ', serving_at = COALESCE(serving_at, CURRENT_TIMESTAMP)';
+    else if (status === 'Delivered' || status === 'Completed') query += ', delivered_at = COALESCE(delivered_at, CURRENT_TIMESTAMP)';
 
     query += ' WHERE id = ? OR order_number = ?';
     params.push(req.params.id, req.params.id);
@@ -739,6 +761,115 @@ app.get('/api/stats', (req, res) => {
         checkedOut: checkedOutRooms
       }
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- AI ENGINE ENDPOINTS ---
+
+// 1. Sensory Equilibrium Basket Optimizer + Smart Delivery Carrier
+app.post('/api/ai/basket-optimize', (req, res) => {
+  try {
+    const { cartItems = [], selectedTable = null } = req.body || {};
+    const result = analyzeAndOptimizeBasket(db, cartItems, selectedTable);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. Chef-Load Contextual Bandit (LinUCB)
+app.get('/api/ai/recommend-chef', (req, res) => {
+  try {
+    const { menu_item_id, is_jain, spice_level } = req.query;
+    const result = recommendChefForDish(db, {
+      menuItemId: menu_item_id ? Number(menu_item_id) : null,
+      isJain: is_jain === 'true' || is_jain === '1',
+      spiceLevel: spice_level || 'Medium',
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2b. Jain & Allergen Conflict Guard
+app.post('/api/ai/jain-guard', (req, res) => {
+  try {
+    const { custom_notes = '', is_jain = false, menu_item_id = null } = req.body || {};
+    const dish = menu_item_id
+      ? db.prepare('SELECT * FROM menu_items WHERE id = ?').get(menu_item_id)
+      : null;
+    const result = checkJainAndAllergenConflicts({
+      customNotes: custom_notes,
+      isJain: Boolean(is_jain),
+      dish,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3. Thermal-Decay KDS Batch Scheduler
+app.get('/api/ai/kds-schedule', (req, res) => {
+  try {
+    const result = scheduleKdsOrders(db);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 4. Conformal Order ETA Predictor
+app.get('/api/ai/order-eta/:id', (req, res) => {
+  try {
+    const order = db.prepare('SELECT * FROM orders WHERE id = ? OR order_number = ?').get(req.params.id, req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
+    res.json(predictOrderEta(db, { ...order, items }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 5. Aspect-Attributed Review Calibration Insights
+app.get('/api/ai/review-insights', (req, res) => {
+  try {
+    const insights = analyzeReviewsAndCalibration(db);
+    res.json(insights);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 6. Smart Intent & Hinglish Menu Search
+app.get('/api/ai/menu-search', (req, res) => {
+  try {
+    const { q = '', vegOnly } = req.query;
+    const result = smartMenuSearch(db, q, vegOnly === 'true');
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 7. Table Packing & Turn-Time Optimizer
+app.get('/api/ai/table-pack', (req, res) => {
+  try {
+    const guests = req.query.guests ? Number(req.query.guests) : 2;
+    res.json(recommendBestTable(db, guests));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 8. Stay-to-Dining Room Concierge Bundles
+app.get('/api/ai/room-concierge', (req, res) => {
+  try {
+    const { room_number } = req.query;
+    res.json(getStayConciergeBundles(db, room_number || null));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
