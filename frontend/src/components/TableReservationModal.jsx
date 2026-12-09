@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Calendar, Clock, Users, MapPin, CheckCircle2, Sparkles, Heart } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { soundManager } from '../utils/sound';
@@ -17,6 +17,20 @@ export default function TableReservationModal({ isOpen, onClose, tables = [], on
 
   const [loading, setLoading] = useState(false);
   const [confirmedData, setConfirmedData] = useState(null);
+  const [aiPackInfo, setAiPackInfo] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch(`/api/ai/table-pack?guests=${formData.guests_count || 2}`)
+      .then(r => r.json())
+      .then(data => {
+        setAiPackInfo(data);
+        if (data?.recommendedTable?.table_number) {
+          setFormData(prev => ({ ...prev, table_number: data.recommendedTable.table_number }));
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, formData.guests_count]);
 
   if (!isOpen) return null;
 
@@ -197,7 +211,14 @@ export default function TableReservationModal({ isOpen, onClose, tables = [], on
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-amber-200 mb-1">Select Table & Section *</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium text-amber-200">Select Table & Section *</label>
+                {aiPackInfo?.recommendedTable && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                    AI Fit: {aiPackInfo.recommendedTable.table_number} (~{aiPackInfo.predictedTurnMins}m stay)
+                  </span>
+                )}
+              </div>
               <select
                 value={formData.table_number}
                 onChange={(e) => setFormData({ ...formData, table_number: e.target.value })}
@@ -205,10 +226,16 @@ export default function TableReservationModal({ isOpen, onClose, tables = [], on
               >
                 {tables.map((t) => (
                   <option key={t.id} value={t.table_number}>
-                    {t.table_number} ({t.capacity} Guests) - {t.section}
+                    {t.table_number} ({t.capacity} Guests) - {t.section} [{t.status}]
                   </option>
                 ))}
               </select>
+              {aiPackInfo?.recommendedTable?.reason && (
+                <p className="text-[10px] text-amber-200/80 mt-1 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-amber-400" />
+                  {aiPackInfo.recommendedTable.reason}
+                </p>
+              )}
             </div>
 
             <div>
