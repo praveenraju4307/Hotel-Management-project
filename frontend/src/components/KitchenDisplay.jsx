@@ -9,6 +9,8 @@ import BillModal from './BillModal';
 
 export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
   const [orders, setOrders] = useState([]);
+  const [aiSchedule, setAiSchedule] = useState(null);
+  const [schedulingMode, setSchedulingMode] = useState('ai'); // 'ai' | 'fifo'
   const [loading, setLoading] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [lastKnownCount, setLastKnownCount] = useState(0);
@@ -17,16 +19,22 @@ export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
 
   const fetchOrders = async () => {
     try {
-      const res = await fetch('/api/orders');
-      const data = await res.json();
+      const [ordersRes, aiRes] = await Promise.all([
+        fetch('/api/orders'),
+        fetch('/api/ai/kds-schedule')
+      ]);
+      const [data, aiData] = await Promise.all([ordersRes.json(), aiRes.json()]);
+
       if (Array.isArray(data)) {
-        // If new orders arrived, trigger bell chime
         const activeOrders = data.filter(o => o.status !== 'Delivered' && o.status !== 'Completed');
         if (activeOrders.length > lastKnownCount && lastKnownCount > 0 && soundEnabled) {
           soundManager.playKitchenBell();
         }
         setLastKnownCount(activeOrders.length);
         setOrders(data);
+      }
+      if (aiData && Array.isArray(aiData.orders)) {
+        setAiSchedule(aiData);
       }
     } catch (err) {
       console.error(err);
@@ -72,7 +80,10 @@ export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
     }
   };
 
-  const activeOrders = orders.filter(o => o.status !== 'Delivered' && o.status !== 'Completed');
+  const fifoActiveOrders = orders.filter(o => o.status !== 'Delivered' && o.status !== 'Completed');
+  const activeOrders = schedulingMode === 'ai' && aiSchedule?.orders
+    ? aiSchedule.orders
+    : fifoActiveOrders;
   const pastOrders = orders.filter(o => o.status === 'Delivered' || o.status === 'Completed');
 
   return (
@@ -99,8 +110,38 @@ export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
           </div>
         </div>
 
-        {/* Audio Toggle & Refresh */}
-        <div className="flex items-center gap-3">
+        {/* AI Batching Toggle, Audio Toggle & Refresh */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="bg-stone-800 p-1 rounded-xl border border-stone-700 flex items-center gap-1">
+            <button
+              onClick={() => {
+                setSchedulingMode('ai');
+                soundManager.playClick();
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                schedulingMode === 'ai'
+                  ? 'bg-amber-500 text-stone-950 shadow'
+                  : 'text-stone-300 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              AI Smart Batching
+            </button>
+            <button
+              onClick={() => {
+                setSchedulingMode('fifo');
+                soundManager.playClick();
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                schedulingMode === 'fifo'
+                  ? 'bg-amber-500 text-stone-950 shadow'
+                  : 'text-stone-300 hover:text-white'
+              }`}
+            >
+              Arrival (FIFO)
+            </button>
+          </div>
+
           <button
             onClick={() => {
               setSoundEnabled(!soundEnabled);
@@ -125,6 +166,26 @@ export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
           </button>
         </div>
       </div>
+
+      {/* AI Batching Summary Strip */}
+      {schedulingMode === 'ai' && aiSchedule && activeOrders.length > 0 && (
+        <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-amber-950 font-semibold">
+            <Sparkles className="w-4 h-4 text-amber-600" />
+            <span>
+              <strong>AI Thermal-Decay & Jain Isolation Scheduler Active:</strong> Synchronizing crisp dish fire-delays so every table receives hot food together.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
+              🌱 Jain Batches: {aiSchedule.jainIsolatedCount || 0}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-red-100 text-red-800 font-bold border border-red-200">
+              🔥 Crisp-Sync Orders: {aiSchedule.highThermalRiskCount || 0}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Orders Grid */}
       {loading ? (
@@ -162,7 +223,12 @@ export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
                 <div className={`p-4 flex items-center justify-between ${
                   isReceived ? 'bg-red-50 border-b border-red-200' : isCooking ? 'bg-amber-50 border-b border-amber-200' : 'bg-emerald-50 border-b border-emerald-200'
                 }`}>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {schedulingMode === 'ai' && ord.aiSchedule?.fireSequence && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-900 text-amber-300 border border-amber-500/40">
+                        Fire #{ord.aiSchedule.fireSequence}
+                      </span>
+                    )}
                     <span className="font-royal font-bold text-base text-stone-900">
                       {ord.table_number}
                     </span>
@@ -186,6 +252,29 @@ export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
 
                 {/* Card Body - Dishes & Customizations */}
                 <div className="p-4 flex-1 space-y-3">
+                  {schedulingMode === 'ai' && ord.aiSchedule && (
+                    <div className="space-y-1">
+                      {ord.aiSchedule.batchAlerts?.map((alertMsg, aIdx) => (
+                        <div
+                          key={aIdx}
+                          className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1.5 ${
+                            alertMsg.includes('Jain')
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : 'bg-amber-50 text-amber-900 border-amber-200'
+                          }`}
+                        >
+                          <Sparkles className="w-3 h-3 flex-shrink-0" />
+                          <span>{alertMsg}</span>
+                        </div>
+                      ))}
+                      {ord.aiSchedule.eta && (
+                        <div className="text-[10px] text-stone-500 flex items-center justify-between px-1">
+                          <span>Conformal ETA: <strong className="text-stone-800">{ord.aiSchedule.eta.minMins}–{ord.aiSchedule.eta.maxMins} mins</strong></span>
+                          <span>Age: {ord.aiSchedule.waitMins}m</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-xs text-stone-500 pb-2 border-b border-stone-100">
                     <span>Guest: <strong className="text-stone-800">{ord.customer_name}</strong></span>
                     <span className="flex items-center gap-1 font-semibold text-stone-700">
@@ -238,9 +327,16 @@ export default function KitchenDisplay({ onOrderUpdated, onOpenBill }) {
                         </div>
 
                         {/* Chef assigned */}
-                        <div className="text-[11px] text-amber-800 font-semibold flex items-center gap-1">
-                          <ChefHat className="w-3 h-3 text-amber-700" />
-                          Prepared by: {item.chef_name}
+                        <div className="flex items-center justify-between text-[11px] text-amber-800 font-semibold">
+                          <span className="flex items-center gap-1">
+                            <ChefHat className="w-3 h-3 text-amber-700" />
+                            Prepared by: {item.chef_name}
+                          </span>
+                          {schedulingMode === 'ai' && item.fireTag && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200">
+                              {item.fireTag}{item.startOffsetMins > 0 ? ` (+${item.startOffsetMins}m hold)` : ''}
+                            </span>
+                          )}
                         </div>
 
                         {/* Taste customizations */}

@@ -1,18 +1,72 @@
-import React, { useState } from 'react';
-import { X, ChefHat, Flame, Leaf, Plus, Minus, ShoppingBag, Sparkles, MessageSquare } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, ChefHat, Flame, Leaf, Plus, Minus, ShoppingBag, Sparkles, MessageSquare, AlertTriangle, Clock } from 'lucide-react';
 import { soundManager } from '../utils/sound';
 
 export default function CustomizeModal({ item, chefs = [], isOpen, onClose, onAddToCart }) {
-  if (!isOpen || !item) return null;
-
-  // Selected chef defaults to the recommended chef or first chef
-  const defaultChef = chefs.find(c => c.id === item.recommended_chef_id) || chefs[0];
+  const defaultChef = chefs.find(c => c.id === item?.recommended_chef_id) || chefs[0] || null;
   const [selectedChef, setSelectedChef] = useState(defaultChef);
-  const [spiceLevel, setSpiceLevel] = useState(item.spice_default || 'Medium');
+  const [chefManuallyPicked, setChefManuallyPicked] = useState(false);
+  const [spiceLevel, setSpiceLevel] = useState(item?.spice_default || 'Medium');
   const [oilLevel, setOilLevel] = useState('Standard (Pure Ghee & Butter)');
   const [isJain, setIsJain] = useState(false);
   const [customNotes, setCustomNotes] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [aiChefData, setAiChefData] = useState(null);
+  const [conflictData, setConflictData] = useState({ hasConflicts: false, warnings: [] });
+
+  // Reset form when a new dish opens
+  useEffect(() => {
+    if (isOpen && item) {
+      const fallback = chefs.find(c => c.id === item.recommended_chef_id) || chefs[0] || null;
+      setSelectedChef(fallback);
+      setChefManuallyPicked(false);
+      setSpiceLevel(item.spice_default || 'Medium');
+      setOilLevel('Standard (Pure Ghee & Butter)');
+      setIsJain(false);
+      setCustomNotes('');
+      setQuantity(1);
+    }
+  }, [isOpen, item?.id]);
+
+  // Fetch Chef-Load Contextual Bandit recommendation
+  useEffect(() => {
+    if (!isOpen || !item?.id) return;
+    let cancelled = false;
+    fetch(`/api/ai/recommend-chef?menu_item_id=${item.id}&is_jain=${isJain}&spice_level=${encodeURIComponent(spiceLevel)}`)
+      .then(r => r.json())
+      .then(data => {
+        if (cancelled) return;
+        setAiChefData(data);
+        if (!chefManuallyPicked && data?.recommendedChefId) {
+          const matched = chefs.find(c => c.id === data.recommendedChefId);
+          if (matched) setSelectedChef(matched);
+        }
+      })
+      .catch(err => console.error('AI chef bandit error:', err));
+    return () => { cancelled = true; };
+  }, [isOpen, item?.id, isJain, spiceLevel]);
+
+  // Live Jain & Allergen Conflict Guard
+  useEffect(() => {
+    if (!isOpen || !item?.id) return;
+    if (!customNotes.trim()) {
+      setConflictData({ hasConflicts: false, warnings: [] });
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch('/api/ai/jain-guard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ custom_notes: customNotes, is_jain: isJain, menu_item_id: item.id })
+      })
+        .then(r => r.json())
+        .then(data => setConflictData(data))
+        .catch(() => {});
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [isOpen, item?.id, isJain, customNotes]);
+
+  if (!isOpen || !item) return null;
 
   const spiceOptions = [
     { label: 'Mild', icon: '🌸', desc: 'Aromatic & gentle herbs' },
@@ -96,24 +150,36 @@ export default function CustomizeModal({ item, chefs = [], isOpen, onClose, onAd
           
           {/* STEP 2: SELECT CHEF */}
           <div>
-            <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                 <ChefHat className="w-4 h-4 text-amber-400" />
-                Step 1: Select Master Chef to Prepare Your Dish
+                Step 1: Select Master Chef (AI Load-Balanced)
               </label>
-              <span className="text-[11px] text-stone-400">Chosen: {selectedChef?.name.split(' ')[1]}</span>
+              <span className="text-[11px] text-stone-400">Chosen: {selectedChef?.name?.split(' ')[1] || 'Master'}</span>
             </div>
+
+            {aiChefData?.chefs?.[0]?.reason && (
+              <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                <span>{aiChefData.chefs[0].reason}</span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {chefs.map((c) => {
                 const isSelected = selectedChef?.id === c.id;
+                const aiInfo = aiChefData?.chefs?.find(ac => ac.chef_id === c.id);
+                const isAiPick = aiInfo?.isAiBest;
                 const isRecommended = item.recommended_chef_id === c.id;
 
                 return (
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setSelectedChef(c)}
+                    onClick={() => {
+                      setChefManuallyPicked(true);
+                      setSelectedChef(c);
+                    }}
                     className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all ${
                       isSelected
                         ? 'bg-amber-950/70 border-amber-400 shadow-md ring-1 ring-amber-400'
@@ -126,16 +192,30 @@ export default function CustomizeModal({ item, chefs = [], isOpen, onClose, onAd
                       className="w-11 h-11 rounded-full object-cover border border-amber-400 flex-shrink-0" 
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-1">
                         <h5 className="font-royal text-xs font-bold text-amber-200 truncate">{c.name}</h5>
-                        {isRecommended && (
-                          <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-bold border border-amber-500/40">
-                            Recommended
+                        {isAiPick ? (
+                          <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-bold border border-emerald-500/40 whitespace-nowrap">
+                            AI Match
+                          </span>
+                        ) : isRecommended && (
+                          <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-bold border border-amber-500/40 whitespace-nowrap">
+                            Specialist
                           </span>
                         )}
                       </div>
                       <p className="text-[10px] text-stone-400 truncate">{c.specialty}</p>
-                      <span className="text-[10px] text-amber-400 font-semibold">★ {c.rating} Rating</span>
+                      <div className="flex items-center justify-between text-[10px] mt-0.5">
+                        <span className="text-amber-400 font-semibold">★ {aiInfo?.rating || c.rating}</span>
+                        {aiInfo && (
+                          <span className={`font-semibold flex items-center gap-1 ${
+                            aiInfo.activeQueueItems >= 4 ? 'text-red-300' : 'text-emerald-300'
+                          }`}>
+                            <Clock className="w-2.5 h-2.5" />
+                            {aiInfo.activeQueueItems} q • ~{aiInfo.predictedEtaMins}m
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </button>
                 );
@@ -228,6 +308,23 @@ export default function CustomizeModal({ item, chefs = [], isOpen, onClose, onAd
                 onChange={(e) => setCustomNotes(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-stone-950 border border-stone-700 focus:border-amber-400 text-xs text-stone-100 outline-none"
               />
+
+              {conflictData?.hasConflicts && (
+                <div className="mt-2 space-y-1.5">
+                  {conflictData.warnings.map((w, i) => (
+                    <div
+                      key={i}
+                      className="p-2.5 rounded-xl bg-red-950/70 border border-red-500/50 text-red-200 text-[11px] flex items-start gap-2"
+                    >
+                      <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block text-red-300">{w.title}</strong>
+                        <span>{w.message}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
           </div>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, Clock, ChefHat, Sparkles, Bot, UserCheck, Utensils, Receipt, Star, ArrowRight } from 'lucide-react';
 
 export default function OrderTrackerModal({
@@ -8,6 +8,22 @@ export default function OrderTrackerModal({
   onOpenBill,
   onOpenRating
 }) {
+  const [liveEta, setLiveEta] = useState(order?.eta || null);
+
+  useEffect(() => {
+    if (order?.eta) {
+      setLiveEta(order.eta);
+      return;
+    }
+    if (!isOpen || (!order?.order_number && !order?.order_id && !order?.id)) return;
+    fetch(`/api/ai/order-eta/${order.order_number || order.order_id || order.id}`)
+      .then(r => r.json())
+      .then(data => {
+        if (data && !data.error) setLiveEta(data);
+      })
+      .catch(() => {});
+  }, [isOpen, order?.order_number, order?.order_id, order?.id, order?.status, order?.eta]);
+
   if (!isOpen || !order) return null;
 
   const stages = [
@@ -99,8 +115,16 @@ export default function OrderTrackerModal({
               </div>
             </div>
 
-            <div className="mt-2 text-xs font-medium text-amber-200">
-              Current Status: <span className="font-bold text-amber-400 uppercase tracking-wide">{order.status}</span>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-amber-200">
+              <span>
+                Current Status: <span className="font-bold text-amber-400 uppercase tracking-wide">{order.status}</span>
+              </span>
+              {liveEta && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">
+                  <Clock className="w-3 h-3" />
+                  AI ETA: {liveEta.label}
+                </span>
+              )}
             </div>
           </div>
 
