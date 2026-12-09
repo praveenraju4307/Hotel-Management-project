@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Trash2, Plus, Minus, QrCode, Bot, UserCheck, Sparkles, ChefHat, Flame, Leaf, Receipt, BellRing } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Trash2, Plus, Minus, QrCode, Bot, UserCheck, Sparkles, ChefHat, Flame, Leaf, Receipt, BellRing, Wand2 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { soundManager } from '../utils/sound';
 
@@ -7,6 +7,7 @@ export default function CartDrawer({
   isOpen,
   onClose,
   cartItems,
+  onAddToCart,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
@@ -17,9 +18,60 @@ export default function CartDrawer({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [servingAgent, setServingAgent] = useState('Smart Delivery Robot 🤖');
+  const [carrierManuallySet, setCarrierManuallySet] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || cartItems.length === 0) {
+      setAiAnalysis(null);
+      return;
+    }
+
+    let cancelled = false;
+    setAiLoading(true);
+    fetch('/api/ai/basket-optimize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cartItems, selectedTable })
+    })
+      .then(r => r.json())
+      .then(data => {
+        if (cancelled) return;
+        setAiAnalysis(data);
+        if (!carrierManuallySet && data?.carrierRecommendation?.recommended) {
+          setServingAgent(data.carrierRecommendation.recommended);
+        }
+      })
+      .catch(err => console.error('AI basket optimize error:', err))
+      .finally(() => !cancelled && setAiLoading(false));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, cartItems, selectedTable]);
 
   if (!isOpen) return null;
+
+  const handleAddRecommended = (rec) => {
+    if (!onAddToCart || !rec?.item) return;
+    soundManager.playClick();
+    onAddToCart({
+      menu_item_id: rec.item.id,
+      name: rec.item.name,
+      price: rec.item.price,
+      quantity: 1,
+      image_url: rec.item.image_url,
+      is_veg: rec.item.is_veg,
+      chef_id: rec.item.chef_id,
+      chef_name: rec.item.chef_name || 'Grand Master Chef',
+      spice_level: rec.suggestedCustomization?.spice_level || 'Mild',
+      oil_level: rec.suggestedCustomization?.oil_level || 'Standard (Pure Ghee & Butter)',
+      is_jain: Boolean(rec.suggestedCustomization?.is_jain),
+      custom_notes: 'AI Sensory Equilibrium Pair'
+    });
+  };
 
   const subtotal = cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
   const tax = Math.round(subtotal * 0.05); // 5% GST
@@ -225,6 +277,101 @@ export default function CartDrawer({
               </div>
             ))
           )}
+
+          {/* AI SENSORY EQUILIBRIUM OPTIMIZER PANEL */}
+          {cartItems.length > 0 && (
+            <div className="bg-gradient-to-br from-amber-950/50 via-stone-950 to-stone-950 border border-amber-500/35 rounded-2xl p-4 space-y-3 shadow-lg">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300">
+                    <Wand2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-royal text-xs font-bold text-amber-200">
+                      AI Royal Palate Balance (5D Sensory)
+                    </h4>
+                    <p className="text-[10px] text-stone-400">
+                      {aiLoading ? 'Computing 5D spice-cooling equilibrium...' : (aiAnalysis?.diagnosis || 'Sensory analyzer active')}
+                    </p>
+                  </div>
+                </div>
+                {aiAnalysis && !aiAnalysis.empty && (
+                  <div className="text-right flex-shrink-0">
+                    <span className="text-sm font-royal font-bold text-emerald-400">{aiAnalysis.harmonyScore}%</span>
+                    <span className="block text-[9px] text-stone-400">Harmony</span>
+                  </div>
+                )}
+              </div>
+
+              {aiAnalysis?.basketProfile && (
+                <div className="grid grid-cols-5 gap-1.5 pt-1">
+                  {[
+                    { key: 'heat', label: 'Spice', color: 'bg-red-500' },
+                    { key: 'richness', label: 'Ghee/Oil', color: 'bg-amber-500' },
+                    { key: 'cooling', label: 'Cooling', color: 'bg-cyan-400' },
+                    { key: 'texture', label: 'Crisp', color: 'bg-orange-400' },
+                    { key: 'satiety', label: 'Filling', color: 'bg-emerald-500' }
+                  ].map((dim) => {
+                    const pct = aiAnalysis.basketProfile[dim.key] || 0;
+                    return (
+                      <div key={dim.key} className="bg-stone-900/90 rounded-lg p-1.5 border border-stone-800">
+                        <div className="flex items-center justify-between text-[9px] text-stone-400 mb-1">
+                          <span>{dim.label}</span>
+                          <span className="font-bold text-stone-200">{pct}%</span>
+                        </div>
+                        <div className="h-1 bg-stone-800 rounded-full overflow-hidden">
+                          <div className={`h-full ${dim.color} transition-all duration-500`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Recommended Balancing Pair */}
+              {aiAnalysis?.recommendations?.length > 0 && (
+                <div className="space-y-2 pt-1 border-t border-amber-500/20">
+                  <div className="flex items-center justify-between text-[10px] text-amber-300 font-bold uppercase tracking-wider">
+                    <span>AI Suggested Balancing Pair</span>
+                    {aiAnalysis.dietaryLocks?.strictJain && (
+                      <span className="text-emerald-300 bg-emerald-950/70 px-1.5 py-0.5 rounded border border-emerald-700/50 normal-case">
+                        🌱 Jain Locked
+                      </span>
+                    )}
+                  </div>
+
+                  {aiAnalysis.recommendations.slice(0, 1).map((rec) => (
+                    <div key={rec.item.id} className="bg-stone-900/90 border border-stone-800 rounded-xl p-2.5 flex items-center gap-2.5">
+                      <img
+                        src={rec.item.image_url}
+                        alt={rec.item.name}
+                        className="w-11 h-11 rounded-lg object-cover border border-stone-700 flex-shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <h5 className="text-xs font-bold text-amber-100 truncate">{rec.item.name}</h5>
+                          <span className="text-xs font-bold text-amber-400 flex-shrink-0">₹{rec.item.price}</span>
+                        </div>
+                        <p className="text-[10px] text-stone-400 line-clamp-1">{rec.reason}</p>
+                        <div className="flex items-center justify-between mt-1.5">
+                          <span className="text-[9px] text-emerald-400 font-semibold">
+                            +{rec.harmonyGain}% Harmony ({rec.suggestedCustomization?.spice_level})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddRecommended(rec)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-[10px] shadow transition-all flex items-center gap-1"
+                          >
+                            <Plus className="w-3 h-3" /> Add Balanced Pair
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Guest Details & Service Mode (Robot vs Waitstaff) */}
@@ -233,13 +380,23 @@ export default function CartDrawer({
             
             {/* Serving Agent Selector */}
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-amber-300 block mb-2">
-                Food Delivery Mode (Robot or Waitstaff)
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  Food Delivery Mode (Robot or Waitstaff)
+                </label>
+                {aiAnalysis?.carrierRecommendation && (
+                  <span className="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold">
+                    AI Pick ({aiAnalysis.carrierRecommendation.confidence}%)
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setServingAgent('Smart Delivery Robot 🤖')}
+                  onClick={() => {
+                    setCarrierManuallySet(true);
+                    setServingAgent('Smart Delivery Robot 🤖');
+                  }}
                   className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
                     servingAgent.includes('Robot')
                       ? 'bg-amber-600 text-stone-950 border-amber-400 shadow-md'
@@ -252,7 +409,10 @@ export default function CartDrawer({
 
                 <button
                   type="button"
-                  onClick={() => setServingAgent('Royal Waitstaff 🤵')}
+                  onClick={() => {
+                    setCarrierManuallySet(true);
+                    setServingAgent('Royal Waitstaff 🤵');
+                  }}
                   className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
                     servingAgent.includes('Waitstaff')
                       ? 'bg-amber-600 text-stone-950 border-amber-400 shadow-md'
@@ -263,6 +423,11 @@ export default function CartDrawer({
                   Royal Waitstaff 🤵
                 </button>
               </div>
+              {aiAnalysis?.carrierRecommendation?.reason && (
+                <p className="text-[10px] text-stone-400 mt-1.5">
+                  🤖 {aiAnalysis.carrierRecommendation.reason}
+                </p>
+              )}
             </div>
 
             {/* Bill Summary */}
