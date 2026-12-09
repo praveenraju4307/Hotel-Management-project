@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, Flame, Leaf, ChefHat, Sparkles, Plus, Clock, Star, X, Tag, Eye, LayoutGrid, Image as ImageIcon } from 'lucide-react';
 
 export default function MenuSection({ menu = [], chefs = [], onSelectItemForCustomization }) {
@@ -7,6 +7,28 @@ export default function MenuSection({ menu = [], chefs = [], onSelectItemForCust
   const [vegOnly, setVegOnly] = useState(false);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'gallery'
   const [previewDish, setPreviewDish] = useState(null); // Full-screen image preview modal
+  const [aiSearchState, setAiSearchState] = useState(null); // { detectedIntents, results }
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setAiSearchState(null);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fetch(`/api/ai/menu-search?q=${encodeURIComponent(q)}&vegOnly=${vegOnly}`)
+        .then(r => r.json())
+        .then(data => {
+          if (data && Array.isArray(data.results)) {
+            setAiSearchState(data);
+          }
+        })
+        .catch(() => {});
+    }, 150);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, vegOnly]);
 
   // Fallback image helper
   const handleImageError = (e, isVeg) => {
@@ -19,21 +41,21 @@ export default function MenuSection({ menu = [], chefs = [], onSelectItemForCust
   // Dynamic categories from database dishes
   const dynamicCategories = ['All', ...Array.from(new Set(menu.map(dish => dish.category).filter(Boolean)))];
 
-  // Quick search keywords
+  // Quick search keywords (including Smart AI Intent & Hinglish examples)
   const popularKeywords = [
+    { label: '✨ Light Jain ≤ ₹400', query: 'light jain food under 400' },
+    { label: '🔥 Teekha Seafood', query: 'teekha seafood' },
+    { label: '🍨 Meetha Dessert', query: 'meetha' },
     { label: '🦞 Western Seafood', query: 'lobster' },
     { label: '🥞 Dosa (डोसा)', query: 'dosa' },
     { label: '🍱 South Indian Meals', query: 'meals' },
     { label: '🐟 Atlantic Salmon', query: 'salmon' },
     { label: '🦐 Tiger Prawn Scampi', query: 'scampi' },
-    { label: '🥘 Spanish Paella', query: 'paella' },
     { label: '☕ Filter Coffee', query: 'filter coffee' },
-    { label: '🌊 Coastal Seafood', query: 'fish' },
-    { label: '🍗 Butter Chicken', query: 'butter chicken' },
     { label: '🍲 Biryani', query: 'biryani' }
   ];
 
-  const filteredMenu = menu.filter((dish) => {
+  const baseFilteredMenu = menu.filter((dish) => {
     const matchesCategory = selectedCategory === 'All' || dish.category === selectedCategory;
     const query = searchQuery.trim().toLowerCase();
     const matchesSearch = !query || 
@@ -45,6 +67,10 @@ export default function MenuSection({ menu = [], chefs = [], onSelectItemForCust
     const matchesVeg = !vegOnly || dish.is_veg === 1;
     return matchesCategory && matchesSearch && matchesVeg;
   });
+
+  const filteredMenu = searchQuery.trim() && aiSearchState && aiSearchState.query?.trim() === searchQuery.trim()
+    ? aiSearchState.results.filter(d => selectedCategory === 'All' || d.category === selectedCategory)
+    : baseFilteredMenu;
 
   const handleQuickTagClick = (kw) => {
     setSelectedCategory('All');
@@ -127,7 +153,7 @@ export default function MenuSection({ menu = [], chefs = [], onSelectItemForCust
           <Search className="w-5 h-5 text-amber-600 absolute left-4 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search all 56 dishes... (e.g. Lobster, Dosa, South Indian Meals, Salmon, Butter Chicken, Paella)"
+            placeholder='AI Smart Search: try "light jain food under 400", "teekha seafood", "meetha", or "dosa"...'
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-12 pr-10 py-3.5 rounded-2xl bg-stone-50 border border-stone-200 focus:border-amber-500 focus:bg-white text-sm text-stone-900 placeholder:text-stone-400 outline-none transition-all shadow-inner"
@@ -162,6 +188,23 @@ export default function MenuSection({ menu = [], chefs = [], onSelectItemForCust
             </button>
           ))}
         </div>
+
+        {/* AI Intent Detection Pills */}
+        {searchQuery.trim() && aiSearchState?.detectedIntents?.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-[11px] font-bold text-amber-800 flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5 text-amber-600" /> AI Intent Parsed:
+            </span>
+            {aiSearchState.detectedIntents.map((intent, idx) => (
+              <span
+                key={idx}
+                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300"
+              >
+                {intent}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Search Results Summary */}
         <div className="flex items-center justify-between text-xs text-stone-500 pt-1 border-t border-stone-100">
