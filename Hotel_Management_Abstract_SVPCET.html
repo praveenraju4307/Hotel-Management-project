@@ -1,0 +1,236 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Smart Hotel Management System - Project Abstract - SVPCET</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm 18mm 14mm 18mm;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Times New Roman', Times, serif;
+      color: #111;
+      background: #fff;
+      line-height: 1.42;
+      font-size: 10.5pt;
+    }
+    .page-container {
+      width: 100%;
+      margin: 0 auto;
+    }
+    .top-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5pt;
+      font-weight: 500;
+      margin-bottom: 6px;
+    }
+    .meta-field {
+      display: inline-flex;
+      align-items: flex-end;
+    }
+    .underline-space {
+      display: inline-block;
+      width: 120px;
+      border-bottom: 1px solid #222;
+      margin-left: 6px;
+      height: 16px;
+    }
+    .divider {
+      border: none;
+      border-top: 1.2px solid #222;
+      margin-bottom: 12px;
+    }
+    .college-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .college-logo {
+      width: 66px;
+      height: 66px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .college-details {
+      text-align: center;
+    }
+    .college-name {
+      font-size: 13.5pt;
+      font-weight: bold;
+      color: #0b2f64;
+      letter-spacing: 0.2px;
+      line-height: 1.25;
+      text-transform: uppercase;
+      font-family: 'Times New Roman', serif;
+    }
+    .college-status {
+      font-size: 8.5pt;
+      font-weight: bold;
+      color: #b00b0b;
+      margin-top: 2px;
+      letter-spacing: 0.2px;
+    }
+    .college-address {
+      font-size: 8pt;
+      color: #1a3c70;
+      margin-top: 1px;
+    }
+    .project-title {
+      text-align: center;
+      font-size: 11.5pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      line-height: 1.35;
+      color: #000;
+      margin: 12px 0 10px 0;
+      padding: 0 8px;
+    }
+    .abstract-heading {
+      font-size: 11pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      color: #000;
+    }
+    .abstract-body {
+      text-align: justify;
+      text-justify: inter-word;
+      font-size: 10.5pt;
+      line-height: 1.44;
+      color: #111;
+    }
+    .abstract-body p {
+      margin-bottom: 8px;
+    }
+    .keywords-block {
+      margin-top: 8px;
+      margin-bottom: 16px;
+      font-size: 10pt;
+      text-align: justify;
+      line-height: 1.38;
+      color: #111;
+    }
+    .keywords-label {
+      font-weight: bold;
+      color: #000;
+    }
+    .signatures-section {
+      margin-top: 14px;
+    }
+    .sig-headers {
+      display: flex;
+      justify-content: space-between;
+      font-weight: bold;
+      font-size: 10.5pt;
+      margin-bottom: 6px;
+    }
+    .sig-title-left {
+      text-decoration: underline;
+    }
+    .sig-title-right {
+      text-decoration: underline;
+    }
+    table.students-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 4px;
+      font-size: 10pt;
+    }
+    table.students-table th,
+    table.students-table td {
+      border: 1px solid #333;
+      padding: 6px 10px;
+      text-align: left;
+    }
+    table.students-table th {
+      background-color: #f7f7f7;
+      font-weight: bold;
+      color: #000;
+    }
+    table.students-table td.signature-cell {
+      min-width: 140px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page-container">
+    <!-- Top Metadata Bar -->
+    <div class="top-meta">
+      <div class="meta-field">Batch No: <span class="underline-space"></span></div>
+      <div class="meta-field">Submission Date: <span class="underline-space"></span></div>
+    </div>
+    <hr class="divider">
+
+    <!-- College Identity Header -->
+    <div class="college-header">
+      <img src="data:image/png;base64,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" alt="College Logo" class="college-logo" />
+      <div class="college-details">
+        <h1 class="college-name">SRI VENKATESA PERUMAL COLLEGE OF ENGINEERING &amp; TECHNOLOGY</h1>
+        <div class="college-status">(AUTONOMOUS) | Accredited by NAAC and NBA</div>
+        <div class="college-address">RVS Nagar, K N Road, Puttur, Tirupati (Dt), Andhra Pradesh</div>
+      </div>
+    </div>
+
+    <!-- Project Title -->
+    <h2 class="project-title">
+      SMART HOTEL MANAGEMENT SYSTEM – QR ORDER BASKET, KITCHEN DISPLAY (KDS), BILLING AND LUXURY SUITES RESERVATION
+    </h2>
+
+    <!-- Abstract Heading -->
+    <div class="abstract-heading">ABSTRACT:</div>
+
+    <!-- Abstract Body -->
+    <div class="abstract-body">
+      <p>
+        The hospitality and restaurant industry plays an essential role in the modern service economy, yet traditional hotel and dining establishments frequently face significant operational challenges. Conventional hospitality workflows rely heavily on manual paper-based menus, oral order placement through service staff, verbal notifications to the kitchen brigade, manual billing calculations, and disconnected room registers. These manual practices result in prolonged customer wait times, order communication errors, inflexible dietary customization, billing inaccuracies, and a lack of real-time visibility across dining tables and physical room vacancies. This project proposes an integrated <strong>Smart Hotel Management and Restaurant Ordering System</strong> designed to streamline table-side digital dining, kitchen workflow automation, and hotel suite reservations within a unified full-stack architecture.
+      </p>
+      <p>
+        The proposed system utilizes a modern web stack featuring React 19, Vite, and Tailwind CSS for high-performance responsive client interfaces, paired with a Node.js Express REST API and an embedded SQLite relational database on the backend. Dining tables are equipped with dynamic contactless QR code plaques; scanning a table QR code instantly connects the guest to the digital order basket, allowing customers to browse categorized multi-regional culinary items, select specialized master chefs, and customize taste preferences such as spice tolerance (Mild to Extra Desi Spicy), cooking oils (Pure Desi Ghee or Less Oil), and authentic Sattvik/Jain dietary preparations. Submitted orders trigger automated Web Audio synthesizer kitchen chimes on a live Kitchen Display System (KDS), tracking ticket lifecycles through verified stages (*Received &rarr; Cooking &rarr; Ready &rarr; Serving &rarr; Delivered*) with dispatch options for robotic delivery rovers or waitstaff.
+      </p>
+      <p>
+        Simultaneously, the platform incorporates an advanced Hotel Luxury Suites module featuring a live 15-room inventory board (Deluxe King, Royal Suites, Presidential Suites, and Garden Villas). Front-desk personnel and online guests can monitor physical room numbers, real-time availability (Vacant, Reserved, Checked In, Checked Out), guest arrival/departure dates, and electronic RFID keycard allocations with one-click check-in and check-out management. The system generates GST-compliant itemized tax invoices with integrated simulated UPI QR payment codes (GPay, PhonePe, Paytm). The expected outcome is a seamless, responsive, and error-free hospitality solution that significantly minimizes order latency, eliminates paper overhead, and optimizes hotel asset productivity for modern enterprise operations.
+      </p>
+    </div>
+
+    <!-- Keywords -->
+    <div class="keywords-block">
+      <span class="keywords-label">Keywords:</span> Hotel Management System, QR Code Ordering, Kitchen Display System (KDS), Table Reservation, Luxury Suites Booking, Check-In and Check-Out Status, Full-Stack Architecture, React.js, Node.js, Express, SQLite, Digital Hospitality.
+    </div>
+
+    <!-- Signatures & Students Table -->
+    <div class="signatures-section">
+      <div class="sig-headers">
+        <span class="sig-title-left">Project Batch</span>
+        <span class="sig-title-right">Signature of the Guide</span>
+      </div>
+      <table class="students-table">
+        <thead>
+          <tr>
+            <th style="width: 25%;">Roll No.</th>
+            <th style="width: 45%;">Name of the Student</th>
+            <th style="width: 30%;">Signature</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>23G01A3118</strong></td>
+            <td><strong>C GOPAL KRISHNA</strong></td>
+            <td class="signature-cell"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</body>
+</html>
