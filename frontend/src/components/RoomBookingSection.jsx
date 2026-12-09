@@ -47,6 +47,7 @@ export default function RoomBookingSection({ rooms = [] }) {
   const [unitFilter, setUnitFilter] = useState('All'); // 'All' | 'Available' | 'Reserved' | 'Checked In' | 'Checked Out'
   const [unitSearch, setUnitSearch] = useState('');
   const [loadingUnits, setLoadingUnits] = useState(false);
+  const [conciergeData, setConciergeData] = useState(null);
 
   // Room Service modal state
   const [isRoomServiceOpen, setIsRoomServiceOpen] = useState(false);
@@ -96,7 +97,18 @@ export default function RoomBookingSection({ rooms = [] }) {
 
   useEffect(() => {
     fetchUnits();
-    const handleRoomsUpdated = () => fetchUnits();
+    fetch('/api/ai/room-concierge')
+      .then(r => r.json())
+      .then(data => setConciergeData(data))
+      .catch(() => {});
+
+    const handleRoomsUpdated = () => {
+      fetchUnits();
+      fetch('/api/ai/room-concierge')
+        .then(r => r.json())
+        .then(data => setConciergeData(data))
+        .catch(() => {});
+    };
     window.addEventListener('rooms-updated', handleRoomsUpdated);
     return () => window.removeEventListener('rooms-updated', handleRoomsUpdated);
   }, []);
@@ -145,6 +157,26 @@ export default function RoomBookingSection({ rooms = [] }) {
   const handleOpenRoomService = (defaultRoomNumber = 'Suite 201') => {
     setServiceForm(prev => ({ ...prev, room_number: defaultRoomNumber }));
     setSelectedServiceItems([ROOM_SERVICE_MENU[0]]); // default first item
+    setRoomServiceConfirmed(null);
+    setIsRoomServiceOpen(true);
+    soundManager.playClick();
+  };
+
+  // 1-Tap AI Stay-to-Dining Concierge Bundle
+  const handleApplyConciergeBundle = (bundle) => {
+    const targetRoom = conciergeData?.targetRoom;
+    const matchedItems = ROOM_SERVICE_MENU.filter(item =>
+      bundle.items_summary.toLowerCase().includes(item.name.toLowerCase().split(' ')[0])
+    );
+    setServiceForm({
+      room_number: targetRoom?.room_number || 'Room 102',
+      guest_name: targetRoom?.guest_name || '',
+      guest_phone: targetRoom?.guest_phone || '',
+      special_instructions: bundle.special_instructions,
+      payment_method: 'Charge to Room Folio'
+    });
+    setSelectedServiceCategory(bundle.service_type.includes('Butler') ? 'butler' : 'dining');
+    setSelectedServiceItems(matchedItems.length > 0 ? matchedItems : [ROOM_SERVICE_MENU[0]]);
     setRoomServiceConfirmed(null);
     setIsRoomServiceOpen(true);
     soundManager.playClick();
@@ -379,6 +411,60 @@ export default function RoomBookingSection({ rooms = [] }) {
 
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* 1b. AI STAY-TO-DINING CONCIERGE (LINKED TO CHECKED-IN SUITES)            */}
+      {/* ========================================================================= */}
+      {conciergeData?.bundles?.length > 0 && (
+        <div className="bg-gradient-to-r from-amber-50 via-white to-amber-50 border border-amber-300/80 rounded-3xl p-5 shadow-sm space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-amber-600" />
+              <div>
+                <h3 className="font-royal text-sm sm:text-base font-bold text-stone-900">
+                  AI Stay-to-Dining Concierge • {conciergeData.dayPart}
+                </h3>
+                <p className="text-[11px] text-stone-600">
+                  {conciergeData.targetRoom
+                    ? `Personalized 1-tap Food + Butler + Housekeeping bundles for ${conciergeData.targetRoom.room_number} (${conciergeData.targetRoom.guest_name})`
+                    : '1-tap synchronized Food + Butler + Housekeeping bundles'}
+                </p>
+              </div>
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 self-start sm:self-auto">
+              {conciergeData.activeRoomsCount} Active Stays Connected
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {conciergeData.bundles.map((bundle) => (
+              <div
+                key={bundle.id}
+                className="bg-white rounded-2xl p-3.5 border border-amber-200 flex items-center justify-between gap-3 hover:border-amber-400 transition-all shadow-2xs"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-amber-600 text-stone-950">
+                      {bundle.badge}
+                    </span>
+                    <span className="text-xs font-bold text-amber-900">₹{bundle.total_amount}</span>
+                  </div>
+                  <h4 className="font-royal text-xs font-bold text-stone-900 truncate">{bundle.title}</h4>
+                  <p className="text-[11px] text-stone-600 line-clamp-1">{bundle.items_summary}</p>
+                  <p className="text-[10px] text-stone-400 line-clamp-1">{bundle.reason}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleApplyConciergeBundle(bundle)}
+                  className="px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 font-bold text-[11px] whitespace-nowrap shadow transition-all cursor-pointer"
+                >
+                  1-Tap Order ➔
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 2. LIVE ROOM NUMBERS & AVAILABILITY BOARD (RESERVE / CHECK-IN STATUS)     */}

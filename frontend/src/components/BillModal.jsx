@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { X, Receipt, CheckCircle2, QrCode, CreditCard, Banknote, Printer, Sparkles, ShieldCheck, Clock } from 'lucide-react';
+import { X, Receipt, CheckCircle2, QrCode, CreditCard, Banknote, Printer, Sparkles, ShieldCheck, Clock, Users } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { soundManager } from '../utils/sound';
 import { generateUPIQRCodeDataUrl } from '../utils/qrHelper';
 
 export default function BillModal({ order, isOpen, onClose, onBillPaid }) {
-  if (!isOpen || !order) return null;
-
-  const [paymentMode, setPaymentMode] = useState(order.payment_method || 'UPI');
+  const [paymentMode, setPaymentMode] = useState(order?.payment_method || 'UPI');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isSettled, setIsSettled] = useState(order.payment_status === 'Paid');
+  const [isSettled, setIsSettled] = useState(order?.payment_status === 'Paid');
   const [upiQrDataUrl, setUpiQrDataUrl] = useState(null);
+  const [splitGuests, setSplitGuests] = useState(1);
 
   useEffect(() => {
     if (order?.payment_status === 'Paid') {
@@ -21,20 +20,24 @@ export default function BillModal({ order, isOpen, onClose, onBillPaid }) {
     } else {
       setIsSettled(false);
     }
-  }, [order?.payment_status, order?.payment_method]);
+    setSplitGuests(1);
+  }, [order?.payment_status, order?.payment_method, order?.id]);
 
-  const subtotal = order.subtotal || order.items?.reduce((a, b) => a + (b.price * b.quantity), 0) || 0;
+  const subtotal = order?.subtotal || order?.items?.reduce((a, b) => a + (b.price * b.quantity), 0) || 0;
   const cgst = Math.round(subtotal * 0.025);
   const sgst = Math.round(subtotal * 0.025);
-  const grandTotal = order.grand_total || (subtotal + cgst + sgst);
+  const grandTotal = order?.grand_total || (subtotal + cgst + sgst);
+  const splitShare = splitGuests > 1 ? Math.ceil(grandTotal / splitGuests) : grandTotal;
 
   useEffect(() => {
-    if (grandTotal > 0) {
-      generateUPIQRCodeDataUrl(grandTotal, 'swagatamheritage@upi', 'The Grand Maharaja')
+    if (isOpen && grandTotal > 0) {
+      generateUPIQRCodeDataUrl(splitShare, 'swagatamheritage@upi', 'The Grand Maharaja')
         .then(url => setUpiQrDataUrl(url))
         .catch(console.error);
     }
-  }, [grandTotal]);
+  }, [isOpen, grandTotal, splitShare]);
+
+  if (!isOpen || !order) return null;
 
   const handlePay = async () => {
     setIsProcessing(true);
@@ -265,16 +268,42 @@ export default function BillModal({ order, isOpen, onClose, onBillPaid }) {
                 </button>
               </div>
 
+              {/* Group Fair-Split Selector */}
+              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-2.5 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 text-stone-700 font-semibold">
+                  <Users className="w-3.5 h-3.5 text-amber-600" />
+                  <span>AI Fair-Split (with GST):</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 6].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setSplitGuests(cnt)}
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-all ${
+                        splitGuests === cnt
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-white text-stone-700 border-stone-300 hover:border-amber-400'
+                      }`}
+                    >
+                      {cnt === 1 ? 'Full' : `÷${cnt}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Real QR Code for UPI Payment */}
               {paymentMode === 'UPI' && (
                 <div className="bg-amber-50/70 rounded-2xl p-3 border border-amber-200 flex items-center justify-between">
                   <div className="space-y-0.5">
                     <span className="text-[10px] font-bold uppercase text-amber-800 flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-amber-600" />
-                      Scan & Pay via any UPI App
+                      {splitGuests > 1 ? `Per-Person Fair Split (${splitGuests} Guests)` : 'Scan & Pay via any UPI App'}
                     </span>
                     <p className="text-xs font-bold text-stone-800">swagatamheritage@upi</p>
-                    <p className="text-[11px] font-extrabold text-amber-900">₹{grandTotal}</p>
+                    <p className="text-[11px] font-extrabold text-amber-900">
+                      ₹{splitShare} {splitGuests > 1 && <span className="text-[10px] font-normal text-stone-600">(Total ₹{grandTotal})</span>}
+                    </p>
                     <div className="flex gap-1.5 pt-0.5 text-[9px] text-stone-500 font-semibold">
                       <span>GPay</span> • <span>PhonePe</span> • <span>Paytm</span>
                     </div>

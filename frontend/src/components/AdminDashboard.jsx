@@ -16,6 +16,7 @@ export default function AdminDashboard({ onOpenQRScanner }) {
   const [chefs, setChefs] = useState([]);
   const [roomUnits, setRoomUnits] = useState([]);
   const [roomSummary, setRoomSummary] = useState(null);
+  const [aiInsights, setAiInsights] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Front Desk Room Filters & Search
@@ -62,24 +63,26 @@ export default function AdminDashboard({ onOpenQRScanner }) {
 
   const fetchData = async () => {
     try {
-      const [statsRes, tablesRes, bookingsRes, reviewsRes, menuRes, chefsRes, roomUnitsRes] = await Promise.all([
+      const [statsRes, tablesRes, bookingsRes, reviewsRes, menuRes, chefsRes, roomUnitsRes, aiInsightsRes] = await Promise.all([
         fetch('/api/stats'),
         fetch('/api/tables'),
         fetch('/api/rooms/bookings'),
         fetch('/api/reviews'),
         fetch('/api/menu'),
         fetch('/api/chefs'),
-        fetch('/api/rooms/units')
+        fetch('/api/rooms/units'),
+        fetch('/api/ai/review-insights')
       ]);
 
-      const [statsData, tablesData, bookingsData, reviewsData, menuData, chefsData, roomUnitsData] = await Promise.all([
+      const [statsData, tablesData, bookingsData, reviewsData, menuData, chefsData, roomUnitsData, aiInsightsData] = await Promise.all([
         statsRes.json(),
         tablesRes.json(),
         bookingsRes.json(),
         reviewsRes.json(),
         menuRes.json(),
         chefsRes.json(),
-        roomUnitsRes.json()
+        roomUnitsRes.json(),
+        aiInsightsRes.json()
       ]);
 
       setStats(statsData);
@@ -91,6 +94,9 @@ export default function AdminDashboard({ onOpenQRScanner }) {
       if (roomUnitsData && roomUnitsData.units) {
         setRoomUnits(roomUnitsData.units);
         setRoomSummary(roomUnitsData.summary);
+      }
+      if (aiInsightsData && aiInsightsData.aspectScores) {
+        setAiInsights(aiInsightsData);
       }
     } catch (err) {
       console.error(err);
@@ -630,6 +636,100 @@ export default function AdminDashboard({ onOpenQRScanner }) {
             </div>
 
           </div>
+
+          {/* AI Kitchen Diagnostics & Aspect-Attributed Review Calibration */}
+          {aiInsights && (
+            <div className="bg-white rounded-3xl p-6 border border-stone-200/90 shadow-sm space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-amber-600" />
+                  <div>
+                    <h3 className="font-royal text-base font-bold text-stone-800">
+                      AI Kitchen Diagnostics & Aspect Calibration ({aiInsights.totalReviews} Reviews Analyzed)
+                    </h3>
+                    <p className="text-xs text-stone-500">
+                      Joins guest reviews with order items to isolate Spice, Oil/Richness, Temperature & Service drift.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Aspect Score Meters */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                  { label: 'Spice Calibration', val: aiInsights.aspectScores.spice },
+                  { label: 'Ghee & Oil Richness', val: aiInsights.aspectScores.oil },
+                  { label: 'Temp & Freshness', val: aiInsights.aspectScores.freshness },
+                  { label: 'Delivery & Service', val: aiInsights.aspectScores.service },
+                ].map((asp) => (
+                  <div key={asp.label} className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-stone-600 font-medium">{asp.label}</span>
+                      <span className="font-bold text-amber-800">{asp.val} / 5</span>
+                    </div>
+                    <div className="h-1.5 bg-stone-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${asp.val >= 4.2 ? 'bg-emerald-500' : asp.val >= 3.5 ? 'bg-amber-500' : 'bg-red-500'}`}
+                        style={{ width: `${Math.min(100, (asp.val / 5) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Calibration Alerts & Chef Matrix */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block">
+                    Live Calibration Alerts
+                  </span>
+                  {aiInsights.calibrationAlerts.map((al) => (
+                    <div
+                      key={al.id}
+                      className={`p-3 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                        al.severity === 'high'
+                          ? 'bg-red-50 border-red-200 text-red-900'
+                          : al.severity === 'medium'
+                          ? 'bg-amber-50 border-amber-200 text-amber-950'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                      }`}
+                    >
+                      <AlertCircle className={`w-4 h-4 flex-shrink-0 mt-0.5 ${
+                        al.severity === 'high' ? 'text-red-600' : al.severity === 'medium' ? 'text-amber-600' : 'text-emerald-600'
+                      }`} />
+                      <div>
+                        <strong className="block">{al.title}</strong>
+                        <p className="text-[11px] opacity-85 mt-0.5">{al.detail}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block">
+                    Chef Station Calibration Status
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {aiInsights.chefPerformance?.map((cp) => (
+                      <div key={cp.name} className="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-xs flex items-center justify-between">
+                        <div className="min-w-0 pr-2">
+                          <span className="font-bold text-stone-900 block truncate">{cp.name}</span>
+                          <span className="text-[10px] text-stone-500">{cp.reviewCount} order review(s) • ★{cp.avgRating}</span>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap border ${
+                          cp.status === 'Calibrated'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-amber-100 text-amber-800 border-amber-300'
+                        }`}>
+                          {cp.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
 
