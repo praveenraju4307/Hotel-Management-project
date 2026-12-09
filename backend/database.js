@@ -214,8 +214,43 @@ function initDatabase() {
     );
   `);
 
+  // --- AI ENGINE SCHEMA EXTENSIONS (5D Sensory Profiles & KDS Stage Timestamps) ---
+  try {
+    db.exec(`ALTER TABLE menu_items ADD COLUMN sensory_profile TEXT;`);
+  } catch (e) {}
+
+  const orderTimestampCols = ['received_at', 'cooking_at', 'ready_at', 'serving_at', 'delivered_at'];
+  for (const col of orderTimestampCols) {
+    try {
+      db.exec(`ALTER TABLE orders ADD COLUMN ${col} DATETIME;`);
+    } catch (e) {}
+  }
+
+  // Backfill received_at from created_at for legacy orders
+  try {
+    db.exec(`UPDATE orders SET received_at = created_at WHERE received_at IS NULL;`);
+  } catch (e) {}
+
   // Seed default data if empty
   seedData();
+
+  // Backfill 5D sensory_profile JSON [heat, richness, cooling, texture, satiety] on menu_items
+  try {
+    const { inferSensoryVector } = require('./ai/sensoryOptimizer');
+    const itemsWithoutProfile = db.prepare('SELECT * FROM menu_items WHERE sensory_profile IS NULL').all();
+    if (itemsWithoutProfile.length > 0) {
+      const updateSensory = db.prepare('UPDATE menu_items SET sensory_profile = ? WHERE id = ?');
+      const backfillTx = db.transaction((rows) => {
+        for (const row of rows) {
+          const vec = inferSensoryVector(row);
+          updateSensory.run(JSON.stringify(vec), row.id);
+        }
+      });
+      backfillTx(itemsWithoutProfile);
+    }
+  } catch (e) {
+    console.warn('Sensory profile backfill warning:', e.message);
+  }
 }
 
 function seedData() {

@@ -108,4 +108,78 @@ function recommendChefForDish(db, { menuItemId, isJain = false, spiceLevel = 'Me
   };
 }
 
-module.exports = { recommendChefForDish };
+/**
+ * Jain & Allergen Conflict Guard:
+ * Checks custom_notes for contradictions when is_jain is enabled (e.g., onion, garlic, potato)
+ * or common allergens (peanut, cashew, shellfish, dairy) to prevent kitchen errors before checkout.
+ */
+function checkJainAndAllergenConflicts({ customNotes = '', isJain = false, dish = null } = {}) {
+  const notes = (customNotes || '').toLowerCase();
+  const warnings = [];
+
+  if (isJain) {
+    const nonJainIngredients = [
+      { word: 'onion', label: 'Onion (Pyaz)' },
+      { word: 'pyaz', label: 'Onion (Pyaz)' },
+      { word: 'pyaaz', label: 'Onion (Pyaz)' },
+      { word: 'garlic', label: 'Garlic (Lahsun)' },
+      { word: 'lahsun', label: 'Garlic (Lahsun)' },
+      { word: 'lehsun', label: 'Garlic (Lahsun)' },
+      { word: 'potato', label: 'Potato (Aloo)' },
+      { word: 'aloo', label: 'Potato (Aloo)' },
+      { word: 'ginger', label: 'Root Ginger (Adrak)' },
+      { word: 'adrak', label: 'Root Ginger (Adrak)' },
+      { word: 'carrot', label: 'Carrot (Root Veg)' },
+      { word: 'beetroot', label: 'Beetroot (Root Veg)' },
+      { word: 'egg', label: 'Egg' },
+    ];
+
+    const matched = [];
+    for (const entry of nonJainIngredients) {
+      const regex = new RegExp(`\\b${entry.word}\\b`, 'i');
+      // Only flag if not preceded by "no " / "without " / "bina "
+      const negatedRegex = new RegExp(`(no|without|bina|avoid)\\s+${entry.word}\\b`, 'i');
+      if (regex.test(notes) && !negatedRegex.test(notes)) {
+        matched.push(entry.label);
+      }
+    }
+
+    if (matched.length > 0) {
+      warnings.push({
+        type: 'jain_conflict',
+        severity: 'high',
+        title: 'Jain / Sattvik Conflict Detected',
+        message: `Your note mentions ${Array.from(new Set(matched)).join(', ')}, which conflicts with strict Sattvik/Jain preparation. Please clarify or remove before adding to basket.`,
+      });
+    }
+  }
+
+  // Allergen & dish mismatch checks
+  const dishDesc = `${dish?.name || ''} ${dish?.description || ''}`.toLowerCase();
+  if ((notes.includes('no nut') || notes.includes('nut allergy') || notes.includes('allergic to nuts')) &&
+      (dishDesc.includes('cashew') || dishDesc.includes('almond') || dishDesc.includes('pistachio') || dishDesc.includes('kaju'))) {
+    warnings.push({
+      type: 'allergen_alert',
+      severity: 'high',
+      title: 'Nut Allergen Notice',
+      message: `This dish recipe normally uses nuts/cashews. Chef will prepare an allergen-safe nut-free base.`,
+    });
+  }
+
+  if ((notes.includes('dairy free') || notes.includes('no dairy') || notes.includes('vegan')) &&
+      (dishDesc.includes('ghee') || dishDesc.includes('butter') || dishDesc.includes('cream') || dishDesc.includes('paneer') || dishDesc.includes('curd'))) {
+    warnings.push({
+      type: 'dairy_alert',
+      severity: 'medium',
+      title: 'Dairy Ingredient Notice',
+      message: `This dish contains dairy (ghee/butter/cream/paneer). Select "Less Oil / Healthy Prep" or inform chef for oil-only substitution.`,
+    });
+  }
+
+  return {
+    hasConflicts: warnings.length > 0,
+    warnings,
+  };
+}
+
+module.exports = { recommendChefForDish, checkJainAndAllergenConflicts };
